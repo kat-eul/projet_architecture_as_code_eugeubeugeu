@@ -17,3 +17,8 @@ variable "key_name" {
   type        = string
   default     = "vockey"
 }
+
+variable "db_password" {
+  type      = string
+  sensitive = true
+}

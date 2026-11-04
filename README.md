@@ -16,4 +16,4 @@
 - Utilisation du script d’initialisation pour lancer l’application.
 
 ### Difficultés rencontrées
-Pas de difficultés majeures rencontrées lors de cette phase.
+Pas de difficultés majeures rencontrées lors de cette phase hormis le fait que l'instance soit accesible en http et non en https.

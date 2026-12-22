@@ -15,3 +15,8 @@ output "vpc_id" {
   description = "ID du VPC créé pour l'application"
   value       = aws_vpc.students.id
 }
+
+output "ecr_repository_url" {
+  description = "URL du dépôt ECR de l'application"
+  value       = aws_ecr_repository.students.repository_url
+}

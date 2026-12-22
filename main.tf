@@ -297,3 +297,21 @@ resource "aws_secretsmanager_secret_version" "students_db" {
     db       = aws_db_instance.students.db_name
   })
 }
+
+resource "aws_ecr_repository" "students" {
+  name                 = "students-app"
+  image_tag_mutability = "MUTABLE"
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name  = "students-app"
+    Phase = "4"
+  }
+}

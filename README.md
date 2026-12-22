@@ -34,3 +34,7 @@ Depuis AWS Cloud9, remplacer `<ALB_DNS>` par la sortie `application_url` puis ex
 ```bash
 ./Script-2.sh http://<ALB_DNS>
 ```
+
+# Phase 4
+
+Le guide de conteneurisation, publication vers Amazon ECR et test local/EC2 est disponible dans [phase4.md](phase4.md).

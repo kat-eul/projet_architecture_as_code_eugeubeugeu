@@ -1,0 +1,230 @@
+name: Phase 5 CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Optional 40-character Git SHA tag in ECR to redeploy"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: students-production-deployment
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  quality:
+    name: Validate, build and smoke-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Validate Terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: Build and smoke-test the container
+        run: |
+          set -euo pipefail
+          docker build --tag students-app:ci .
+          docker run --detach --name students-app-ci \
+            --publish 8080:3000 students-app:ci
+          cleanup() {
+            docker rm --force students-app-ci >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            docker logs students-app-ci
+            exit 1
+          fi
+          curl --fail --show-error http://127.0.0.1:8080/ >/dev/null
+
+  publish-and-deploy:
+    name: Publish to ECR and optionally deploy
+    needs: quality
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: phase5-${{ github.run_id }}
+
+      - name: Configure ECR
+        run: |
+          set -euo pipefail
+          account_id="$(aws sts get-caller-identity --query Account --output text)"
+          registry="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          echo "ECR_REPOSITORY=${registry}/students-app" >> "$GITHUB_ENV"
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$registry"
+
+      - name: Build and push this commit
+        if: github.event_name != 'workflow_dispatch' || inputs.image_tag == ''
+        run: |
+          set -euo pipefail
+          docker build \
+            --tag "${ECR_REPOSITORY}:${GITHUB_SHA}" \
+            --tag "${ECR_REPOSITORY}:phase5" .
+          docker push "${ECR_REPOSITORY}:${GITHUB_SHA}"
+          docker push "${ECR_REPOSITORY}:phase5"
+
+      - name: Retag an existing image for rollback
+        if: github.event_name == 'workflow_dispatch' && inputs.image_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "image_tag must be a 40-character lowercase Git SHA." >&2
+            exit 1
+          fi
+          manifest="$(aws ecr batch-get-image \
+            --repository-name students-app \
+            --image-ids "imageTag=${RELEASE_TAG}" \
+            --query 'images[0].imageManifest' \
+            --output text)"
+          if [ -z "$manifest" ] || [ "$manifest" = "None" ]; then
+            echo "No ECR image found for tag ${RELEASE_TAG}." >&2
+            exit 1
+          fi
+          aws ecr put-image \
+            --repository-name students-app \
+            --image-tag phase5 \
+            --image-manifest "$manifest"
+
+      - name: Replace ASG instances one at a time
+        if: vars.PHASE5_DEPLOY_ENABLED == 'true'
+        run: |
+          set -euo pipefail
+          asg_name="students-asg"
+          state="$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names "$asg_name" \
+            --output json)"
+          desired="$(jq -r '.AutoScalingGroups[0].DesiredCapacity // 0' <<< "$state")"
+          mapfile -t instances < <(
+            jq -r '.AutoScalingGroups[0].Instances[]?.InstanceId' <<< "$state"
+          )
+          if [ "$desired" -lt 1 ] || [ "${#instances[@]}" -lt 1 ]; then
+            echo "The Auto Scaling group has no desired capacity or instances." >&2
+            exit 1
+          fi
+
+          for instance_id in "${instances[@]}"; do
+            state="$(aws autoscaling describe-auto-scaling-groups \
+              --auto-scaling-group-names "$asg_name" \
+              --output json)"
+            if ! jq -e --arg id "$instance_id" \
+              'any(.AutoScalingGroups[0].Instances[]?; .InstanceId == $id)' \
+              <<< "$state" >/dev/null; then
+              continue
+            fi
+
+            aws autoscaling terminate-instance-in-auto-scaling-group \
+              --instance-id "$instance_id" \
+              --no-should-decrement-desired-capacity
+
+            ready=false
+            for attempt in $(seq 1 180); do
+              state="$(aws autoscaling describe-auto-scaling-groups \
+                --auto-scaling-group-names "$asg_name" \
+                --output json)"
+              old_instance_present="$(jq -r --arg id "$instance_id" \
+                'any(.AutoScalingGroups[0].Instances[]?; .InstanceId == $id)' \
+                <<< "$state")"
+              healthy_count="$(jq \
+                '[.AutoScalingGroups[0].Instances[]? |
+                  select(.LifecycleState == "InService" and .HealthStatus == "Healthy")] |
+                  length' <<< "$state")"
+              current_desired="$(jq -r \
+                '.AutoScalingGroups[0].DesiredCapacity // 0' <<< "$state")"
+              if [ "$old_instance_present" = false ] &&
+                [ "$healthy_count" -ge "$current_desired" ]; then
+                ready=true
+                break
+              fi
+              sleep 10
+            done
+
+            if [ "$ready" != true ]; then
+              echo "Timed out waiting for a healthy replacement of ${instance_id}." >&2
+              exit 1
+            fi
+          done
+
+      - name: Run a bounded load smoke-test
+        if: vars.PHASE5_DEPLOY_ENABLED == 'true'
+        run: |
+          set -euo pipefail
+          alb_dns="$(aws elbv2 describe-load-balancers \
+            --names students-alb \
+            --query 'LoadBalancers[0].DNSName' \
+            --output text)"
+          if [ -z "$alb_dns" ] || [ "$alb_dns" = "None" ]; then
+            echo "Could not resolve the students ALB DNS name." >&2
+            exit 1
+          fi
+          export ALB_URL="http://${alb_dns}/"
+          python3 - <<'PY'
+          import os
+          from concurrent.futures import ThreadPoolExecutor
+          from urllib.error import HTTPError, URLError
+          from urllib.request import urlopen
+
+          url = os.environ["ALB_URL"]
+
+          def request_status(_):
+              try:
+                  with urlopen(url, timeout=15) as response:
+                      return response.status
+              except (HTTPError, URLError, TimeoutError) as error:
+                  return str(error)
+
+          with ThreadPoolExecutor(max_workers=5) as pool:
+              results = list(pool.map(request_status, range(30)))
+
+          failures = [result for result in results if result != 200]
+          if failures:
+              raise SystemExit(f"Load smoke-test failed: {failures}")
+          print("Load smoke-test passed: 30 HTTP 200 responses with 5 workers.")
+          PY
+
+      - name: Deployment gate status
+        if: vars.PHASE5_DEPLOY_ENABLED != 'true'
+        run: echo "Image published; deployment is disabled until PHASE5_DEPLOY_ENABLED is true."

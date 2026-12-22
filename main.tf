@@ -220,7 +220,10 @@ resource "aws_launch_template" "students" {
     name = "LabInstanceProfile"
   }
 
-  user_data = filebase64("${path.module}/UserdataScript-phase-2.sh")
+  user_data = base64encode(templatefile("${path.module}/UserdataScript-phase-5.sh", {
+    region             = var.region
+    ecr_repository_url = aws_ecr_repository.students.repository_url
+  }))
 
   tag_specifications {
     resource_type = "instance"
@@ -312,6 +315,6 @@ resource "aws_ecr_repository" "students" {
 
   tags = {
     Name  = "students-app"
-    Phase = "4"
+    Phase = "4-5"
   }
 }

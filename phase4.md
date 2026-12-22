@@ -21,7 +21,7 @@ Le conteneur ne contient aucun identifiant AWS ou mot de passe de base. Il utili
 - AWS CLI authentifié dans le compte et la région `us-east-1`.
 - Terraform initialisé et les ressources des phases précédentes déployées.
 - Droits AWS de création et de push ECR pour le développeur (`ecr:GetAuthorizationToken`, `ecr:BatchCheckLayerAvailability`, `ecr:CompleteLayerUpload`, `ecr:InitiateLayerUpload`, `ecr:PutImage`, `ecr:UploadLayerPart`).
-- Pour tirer l'image depuis EC2, `LabInstanceProfile` doit aussi permettre `ecr:GetAuthorizationToken`, `ecr:BatchGetImage` et `ecr:GetDownloadUrlForLayer`, en plus de la lecture du secret `Mydbsecret`.
+- Pour tirer l'image depuis EC2, `LabInstanceProfile` doit aussi permettre `ecr:GetAuthorizationToken`, `ecr:BatchCheckLayerAvailability`, `ecr:BatchGetImage` et `ecr:GetDownloadUrlForLayer`, en plus de la lecture du secret `Mydbsecret`.
 
 L'application fournie lit le secret `Mydbsecret` dans `us-east-1`. Garder cette région pour le déploiement.
 

@@ -38,3 +38,7 @@ Depuis AWS Cloud9, remplacer `<ALB_DNS>` par la sortie `application_url` puis ex
 # Phase 4
 
 Le guide de conteneurisation, publication vers Amazon ECR et test local/EC2 est disponible dans [phase4.md](phase4.md).
+
+# Phase 5
+
+Le guide de la pipeline CI/CD GitHub Actions, de la publication ECR et du déploiement progressif est disponible dans [phase5.md](phase5.md).

@@ -1,0 +1,43 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Phase 3">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="internet" value="Internet" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="120" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="alb" value="Application Load Balancer&#xa;Public HTTP :80&#xa;us-east-1a + us-east-1b" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="220" y="280" width="220" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="asg" value="Auto Scaling Group&#xa;2 - 6 instances EC2&#xa;Cible CPU : 50 %" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="520" y="280" width="220" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="lt" value="Launch Template&#xa;Ubuntu + Node.js&#xa;Application port 80" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="520" y="150" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="rds" value="Amazon RDS MySQL&#xa;Port 3306&#xa;Acces prive depuis EC2" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="820" y="270" width="220" height="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="sgalb" value="Security Group ALB&#xa;Entrant : 80 public" style="text;html=1;strokeColor=none;fillColor=none;align=center;" vertex="1" parent="1">
+          <mxGeometry x="220" y="390" width="220" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="sgapp" value="Security Group App&#xa;Entrant : 80 depuis ALB, 22 SSH" style="text;html=1;strokeColor=none;fillColor=none;align=center;" vertex="1" parent="1">
+          <mxGeometry x="520" y="390" width="220" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="" style="endArrow=classic;html=1;" edge="1" parent="1" source="internet" target="alb">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="HTTP 80" style="endArrow=classic;html=1;" edge="1" parent="1" source="alb" target="asg">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="MySQL 3306" style="endArrow=classic;html=1;" edge="1" parent="1" source="asg" target="rds">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="Utilise" style="endArrow=classic;html=1;dashed=1;" edge="1" parent="1" source="lt" target="asg">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

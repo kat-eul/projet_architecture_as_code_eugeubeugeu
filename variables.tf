@@ -3,22 +3,32 @@ variable "region" {
   default = "us-east-1"
 }
 
-variable "vpc-default-id" {
-  type    = string
-  default = "vpc-0fd4f7b304caefa43"
-}
-
 variable "ami_id" {
-  type        = string
-  default     = "ami-0f8a61b66d1accaee"
+  type    = string
+  default = "ami-0f8a61b66d1accaee"
 }
 
 variable "key_name" {
-  type        = string
-  default     = "vockey"
+  type    = string
+  default = "vockey"
 }
 
 variable "db_password" {
   type      = string
   sensitive = true
+}
+
+variable "asg_min_size" {
+  type    = number
+  default = 2
+}
+
+variable "asg_desired_capacity" {
+  type    = number
+  default = 2
+}
+
+variable "asg_max_size" {
+  type    = number
+  default = 6
 }
